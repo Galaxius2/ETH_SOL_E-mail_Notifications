@@ -114,7 +114,7 @@ HEALTH_STALE_AFTER_SECONDS = 2 * LTF_STEP + 2 * CANDLE_CLOSE_BUFFER_SECONDS
 
 class HealthCheckHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
-        now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+        now_str = datetime.now(ATHENS_TZ).strftime("%Y-%m-%d %H:%M:%S GR")
 
         with health_state_lock:
             snapshot = dict(health_state)
@@ -246,23 +246,19 @@ def format_audit_metadata(
     candle_timestamp: int,
     extra_lines: List[str],
 ) -> str:
-    now_utc = datetime.now(timezone.utc)
-    # Greece timezone calculation: UTC+2 winter / UTC+3 summer
-    is_dst = bool(time.localtime().tm_isdst > 0)
-    gr_offset = timedelta(hours=3 if is_dst else 2)
-    now_gr = now_utc + gr_offset
+    now_gr = datetime.now(ATHENS_TZ)
+    sent_str = now_gr.strftime("%d/%m/%Y %H:%M:%S GR")
 
-    sent_str = (
-        f"{now_gr.strftime('%d/%m/%Y %H:%M:%S')} gr "
-        f"({now_utc.strftime('%H:%M:%S')} utc)"
-    )
-
-    open_dt = datetime.fromtimestamp(candle_timestamp, timezone.utc)
-    close_dt = datetime.fromtimestamp(candle_timestamp + LTF_STEP, timezone.utc)
-    candle_window = f"{open_dt.strftime('%H:%M')}-{close_dt.strftime('%H:%M')} utc"
+    open_dt = datetime.fromtimestamp(candle_timestamp, ATHENS_TZ)
+    close_dt = datetime.fromtimestamp(candle_timestamp + LTF_STEP, ATHENS_TZ)
+    candle_window = f"{open_dt.strftime('%H:%M')}-{close_dt.strftime('%H:%M')} GR"
 
     age_sec = max(0, utc_now_ts() - (candle_timestamp + LTF_STEP))
-    status_label = f"live (lag: {age_sec}s)" if age_sec <= RECENT_SIGNAL_MAX_AGE_SECONDS else f"stale (lag: {age_sec}s)"
+    status_label = (
+        f"live (lag: {age_sec}s)"
+        if age_sec <= RECENT_SIGNAL_MAX_AGE_SECONDS
+        else f"stale (lag: {age_sec}s)"
+    )
 
     metadata_lines = [
         "----------------------------------------------------------------------",
@@ -271,7 +267,9 @@ def format_audit_metadata(
     ]
     for line in extra_lines:
         metadata_lines.append(f"* {line}")
-    metadata_lines.append("----------------------------------------------------------------------")
+    metadata_lines.append(
+        "----------------------------------------------------------------------"
+    )
 
     return "\n" + "\n".join(metadata_lines)
 
@@ -1845,8 +1843,9 @@ def run_cycle(state: Dict[str, Any]) -> None:
     save_state(state)
 
     cycle_finished = datetime.now(timezone.utc)
+    cycle_finished_gr = cycle_finished.astimezone(ATHENS_TZ)
     with health_state_lock:
-        health_state["last_cycle_finished_utc"] = cycle_finished.isoformat()
+        health_state["last_cycle_finished_utc"] = cycle_finished_gr.strftime("%Y-%m-%d %H:%M:%S GR")
         health_state["last_cycle_finished_ts"] = int(cycle_finished.timestamp())
         health_state["last_cycle_ok"] = not errors
         health_state["last_cycle_errors"] = errors[-5:]
@@ -1893,18 +1892,16 @@ def main() -> None:
 
     while True:
         seconds_to_wait = get_seconds_until_next_15m()
-        target_time = datetime.fromtimestamp(
-            utc_now_ts() + seconds_to_wait,
-            timezone.utc,
-        )
+        target_time = datetime.fromtimestamp(utc_now_ts() + seconds_to_wait, ATHENS_TZ)
+
         print(
             f"Sleeping {seconds_to_wait}s until next check at "
-            f"{target_time.strftime('%H:%M:%S')} UTC..."
+            f"{target_time.strftime('%H:%M:%S')} GR..."
         )
         time.sleep(seconds_to_wait)
         run_cycle(state)
         print(
-            f"[{datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}] "
+            f"[{datetime.now(ATHENS_TZ).strftime('%Y-%m-%d %H:%M:%S GR')}] "
             "Checked ETH/USD & SOL/USD (15m CDC). System Active."
         )
 
