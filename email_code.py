@@ -11,6 +11,7 @@ import threading
 import time
 from collections import deque
 from datetime import datetime, timezone, timedelta
+from zoneinfo import ZoneInfo
 from email.header import Header
 from email.mime.text import MIMEText
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -24,6 +25,8 @@ import requests
 # ============================================================
 
 SCRIPT_VERSION = "3.1-USD"
+
+ATHENS_TZ = ZoneInfo("Europe/Athens")
 
 EMAIL_SENDER = os.environ.get("EMAIL_SENDER")
 EMAIL_PASSWORD = os.environ.get("EMAIL_PASSWORD")
